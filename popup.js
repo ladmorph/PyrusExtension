@@ -29,13 +29,17 @@ async function page(method,args=[],expectedTab,fastPrefill=null){
      location.hash=destination.hash;
      // Keep this operation alive in the SPA while Pyrus applies native values.
      // Always continue with the usual field transfer after this bounded wait.
-     let stable=0;const deadline=Date.now()+5000;
+     let stable=0,hadValues=false,lastChange=Date.now();const deadline=Date.now()+5000;
      while(Date.now()<deadline){
-      await new Promise(resolve=>setTimeout(resolve,200));
+      await new Promise(resolve=>setTimeout(resolve,100));
       const live=new URL(location.href);
       if(live.origin!==destination.origin||live.pathname!==destination.pathname||live.hash.split('&')[0]!==destination.hash.split('&')[0])throw Error('Страница изменилась. Повторите заполнение.');
-      stable=globalThis.pyrusTransfer.prefillMatches(a[0],prepare.fastPrefill.keys)?stable+1:0;
+      const matched=globalThis.pyrusTransfer.prefillMatches(a[0],prepare.fastPrefill.keys);
+      const filled=matched||globalThis.pyrusTransfer.hasFilledValues();
+      if(filled!==hadValues){hadValues=filled;lastChange=Date.now();}
+      stable=matched?stable+1:0;
       if(stable>=3)break;
+      if(!filled&&Date.now()-lastChange>=1500)break;
      }
     }
    }
@@ -50,12 +54,30 @@ async function page(method,args=[],expectedTab,fastPrefill=null){
  if(!response?.result)throw Error('Нет ответа от страницы. Обновите вкладку.');
  return {...response.result,tabId:tab.id};
 }
-function resetPrefill(){preparedPrefill=null;$('prefillResult').hidden=true;$('prefillSummary').textContent='';$('prefillUrl').value='';}
+function resetPrefill(){preparedPrefill=null;$('prefillResult').hidden=true;$('prefillSummary').textContent='';$('prefillUrl').value='';if($('prefillCopy'))$('prefillCopy').textContent='Скопировать';}
 function reset(){$('fields').replaceChildren();$('review').hidden=true;previewTab=undefined;resetPrefill();selection();}
+function formatPreviewValue(field){
+ if(field.kind==='pyrus-table'){
+  const rows=field.value?.rows?.length||0,cols=field.value?.columns?.length||0;
+  return 'Таблица: '+rows+' стр., '+cols+' стлб.';
+ }
+ if(typeof field.value==='boolean')return field.value?'Да':'Нет';
+ if(Array.isArray(field.value))return field.value.length?field.value.join(', '):'Пустое значение';
+ const text=String(field.value??'');
+ if(!text)return 'Пустое значение';
+ return text.length>140?text.slice(0,140)+'…':text;
+}
 async function loadSource(){
  snapshot=(await storage.get('snapshot')).snapshot;
  if(snapshot&&snapshot.adapterVersion!=='pyrus-dom-v3'){await storage.remove('snapshot');snapshot=null;status('Распознавание полей обновлено. Сохраните исходную задачу заново.');}
- $('source').textContent=snapshot?snapshot.fields.length+' полей · '+new Date(snapshot.time).toLocaleString('ru-RU'):'Нет сохранённых полей';
+ $('source').textContent=snapshot?'Сохранено: '+snapshot.fields.length+' полей · '+new Date(snapshot.time).toLocaleString('ru-RU'):'Нет сохранённых полей';
+ $('source').classList.toggle('has-source',Boolean(snapshot));
+ const s1=$('step1'),s2=$('step2');
+ if(s1&&s2){
+  s1.classList.toggle('is-active',!snapshot);s1.classList.toggle('is-done',Boolean(snapshot));
+  s1.textContent=snapshot?'✓ Источник сохранён':'① Сохранить источник';
+  s2.classList.toggle('is-active',Boolean(snapshot));
+ }
 }
 function selection(){
  $('fillAll').disabled=busy||!snapshot;$('preparePrefill').disabled=busy||!snapshot;
@@ -69,6 +91,7 @@ function selection(){
  $('replaceFindClear').disabled=busy||!$('replaceFind').value.length;
  $('replaceWithClear').disabled=busy||!$('replaceWith').value.length;
  $('prefillOpen').disabled=busy||!preparedPrefill;
+ if($('prefillCopy'))$('prefillCopy').disabled=busy||!preparedPrefill;
  $('openNativePrefill').disabled=busy||!$('nativePrefillUrl').value.trim();
 }
 function action(id,fn){$(id).onclick=async()=>{
@@ -111,7 +134,7 @@ action('preview',async()=>{
  for(const field of result.data){
   const label=document.createElement('label');label.className='field'+(field.reason&&!field.deferred?' blocked':'');
   const cb=document.createElement('input');cb.type='checkbox';cb.value=field.key;cb.disabled=Boolean(field.reason)&&!field.deferred;cb.checked=!cb.disabled;cb.onchange=selection;
-  const detail=document.createElement('small');detail.textContent=field.deferred?(field.kind==='pyrus-table'?'Таблица будет проверена после загрузки строк и столбцов':'Ожидает появления после заполнения предыдущих полей'):field.reason||'Значение: '+JSON.stringify(field.value).slice(0,180);
+  const detail=document.createElement('small');detail.textContent=field.deferred?(field.kind==='pyrus-table'?'Таблица будет проверена после загрузки строк и столбцов':'Ожидает появления после заполнения предыдущих полей'):field.reason||'Значение: '+formatPreviewValue(field);
   label.append(cb,document.createTextNode(' '+field.label),detail);label.dataset.label=field.label.toLocaleLowerCase('ru');$('fields').append(label);
  }
  $('search').value='';$('review').hidden=false;
@@ -141,6 +164,13 @@ action('preparePrefill',async()=>{
  status('Ссылка подготовлена. Откройте новый черновик, проверьте подстановку и при необходимости дополните его обычным переносом.');
 });
 action('prefillOpen',async()=>{if(!preparedPrefill)throw Error('Сначала подготовьте ссылку.');await chrome.tabs.create({url:preparedPrefill.url,active:true});window.close();});
+if($('prefillCopy'))action('prefillCopy',async()=>{
+ if(!preparedPrefill)throw Error('Сначала подготовьте ссылку.');
+ if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(preparedPrefill.url);
+ else{$('prefillUrl').select();document.execCommand?.('copy');}
+ $('prefillCopy').textContent='Скопировано ✓';
+ status('Ссылка скопирована в буфер обмена.');
+});
 $('nativePrefillUrl').oninput=selection;
 action('openNativePrefill',async()=>{
  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});

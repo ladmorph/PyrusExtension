@@ -140,7 +140,7 @@
     let el=field.el;
     const refresh=()=>{const current=field.resolve?.();if(current&&current!==el)el=current;};
     el.closest('.formCell')?.querySelector('.cellField__focusTarget')?.focus();
-    await delay(50);refresh();
+    await delay(25);refresh();
     for(const type of ['pointerdown','mousedown','focus','pointerup','mouseup','click']){
       refresh();if(!el.isConnected)throw Error('table-editor-detached');
       if(type==='focus')el.focus();
@@ -149,7 +149,7 @@
         const init={bubbles:true,cancelable:true,button:0,buttons:type.endsWith('down')?1:0,clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2,pointerType:'mouse',pointerId:1,isPrimary:true};
         el.dispatchEvent(type.startsWith('pointer')?new PointerEvent(type,init):new MouseEvent(type,init));
       }
-      await delay(20);
+      await delay(10);
     }
     refresh();return el;
   }
@@ -222,7 +222,7 @@
         if(!current)throw new Error('multi-input-missing');
         await choose({...field,el:current},item);
         let accepted=false;
-        for(let attempt=0;attempt<10;attempt++){if(tokens(container).includes(item)){accepted=true;break;}await delay(100);}
+        for(let attempt=0;attempt<10;attempt++){if(tokens(container).includes(item)){accepted=true;break;}await delay(attempt<2?25:attempt<5?50:100);}
         if(!accepted)throw new Error('multi-token-not-confirmed');
       }
       return;
@@ -276,8 +276,8 @@
       const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
       const isController = kind => isPicker(kind) || ['select','multi-select','checkbox','radio'].includes(kind);
       const isOwnBanner = node => Boolean(node?.closest?.('.pyrus-operation-progress') || node?.parentElement?.closest?.('.pyrus-operation-progress'));
-      const waitForUpdate = (catalog=false) => new Promise(resolve => {
-        if (typeof MutationObserver === 'undefined') { setTimeout(resolve,300); return; }
+      const waitForUpdate = (catalog=false, hasMissing=true) => new Promise(resolve => {
+        if (typeof MutationObserver === 'undefined') { setTimeout(resolve,hasMissing?300:120); return; }
         let quiet, deadline;
         const finish = () => { observer.disconnect(); clearTimeout(quiet); clearTimeout(deadline); resolve(); };
         const observer = new MutationObserver(records => {
@@ -285,7 +285,7 @@
           clearTimeout(quiet); quiet = setTimeout(finish,catalog?700:250);
         });
         observer.observe(document.body,{childList:true,subtree:true,attributes:true,characterData:true});
-        quiet=setTimeout(finish,catalog?1000:300);deadline=setTimeout(finish,catalog?6000:1500);
+        quiet=setTimeout(finish,catalog?(hasMissing?1000:450):(hasMissing?300:120));deadline=setTimeout(finish,catalog?6000:1500);
       });
       // Source inventory is in document order, regardless of selection/search order in the popup.
       const selectedKeys=new Set(keys),selectedFields=source.filter(f=>selectedKeys.has(f.key));
@@ -295,8 +295,8 @@
       // A selected dependent field must not bypass an earlier differing picker.
       const lastSelected=source.reduce((last,f,i)=>selectedKeys.has(f.key)?i:last,-1);
       const requiredPickers=source.slice(0,lastSelected+1).map((field,index)=>({field,index})).filter(({field})=>isPicker(field.kind) && valueText(field.value)!=='' && !selectedKeys.has(field.key));
-      let blocked=false;
-      for (const key of ordered) {
+      let blocked=false,wroteAny=false;
+      for (const [stepIndex,key] of ordered.entries()) {
         const sourceIndex=sourceIndices.get(key),original=source[sourceIndex],fieldKeys=new Set([key]);
         globalThis.pyrusProgress?.update({completed:result.length,total:ordered.length,stage:'Заполнение полей',label:original.label||'Поле',detail:''});
         if(blocked){result.push({label:original.label || 'Поле',status:'blocked',reason:'blocked-by-picker',message:'Не заполнено: предыдущий справочник или список не удалось перенести. Исправьте его и повторите перенос.'});continue;}
@@ -315,8 +315,10 @@
         let p = currentPlan.find(p=>p.key===key),preparedRoot=null;
         // Conditional controls may mount asynchronously after an earlier input/change.
         if (p?.deferred&&!p.target) {
-          for(let attempt=0;attempt<6 && p.deferred&&!p.target;attempt++) {
-            await pause(250);
+          const waits=wroteAny?[60,120,200,250,250,250]:[40];
+          for(const wait of waits) {
+            if(!p.deferred||p.target)break;
+            await pause(wait);
             if(globalThis.pyrusExpand)await globalThis.pyrusExpand.run({groupTitles,fields:selectedFields});
             p=plan(source,overwrite,fieldKeys).find(p=>p.key===key);
           }
@@ -346,20 +348,23 @@
             result.push({label:p.label,status:'dispatched',reason:'already-matched',message:'Значение уже совпадает с источником.'});continue;
           }
           const written=await setValue(p.target, p.value, preparedRoot===p.target.el,overwrite);
+          wroteAny=true;
           const verifyField=()=>{
             const resolved=plan(source,true,fieldKeys).find(f=>f.key===key);
             return Boolean(resolved?.target && !resolved.reason && resolved.matching.mode!=='ambiguous' && (p.target.kind==='pyrus-table'?globalThis.pyrusTables.verify(resolved.target.el,written?.expected||p.value,written?.allowExtraRows):JSON.stringify(resolved.target.value)===JSON.stringify(p.value)));
           };
           let accepted=false;
           if(isController(p.target.kind)){
-            await waitForUpdate(p.target.kind==='pyrus-catalog');
+            const remaining=ordered.slice(stepIndex+1);
+            const hasMissing=remaining.length>0&&plan(source,overwrite,new Set(remaining)).some(f=>!f.target);
+            await waitForUpdate(p.target.kind==='pyrus-catalog',hasMissing);
             if(globalThis.pyrusExpand)await globalThis.pyrusExpand.run({groupTitles,fields:selectedFields});
             accepted=verifyField();
           }else{
             await pause(20);
             accepted=verifyField();
             if(!accepted){
-              await waitForUpdate(false);
+              await waitForUpdate(false,false);
               if(globalThis.pyrusExpand)await globalThis.pyrusExpand.run({groupTitles,fields:selectedFields});
               accepted=verifyField();
             }

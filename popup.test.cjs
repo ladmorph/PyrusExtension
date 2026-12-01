@@ -95,3 +95,33 @@ test('starting a new operation replaces a leftover progress banner and openNativ
   await ui.el('openNativePrefill').onclick();assert.equal(ui.opened.length,0);assert.match(ui.el('status').textContent,/обычной вкладке/);
  }finally{ui.close();}
 });
+
+test('popup UI updates stepper, formats selective preview values and copies prepared prefill links',async()=>{
+ const saved={snapshot:{adapterVersion:'pyrus-dom-v3',url:'https://pyrus.test/t#id1',time:Date.now(),fields:[
+  {key:'t1',label:'Таблица',kind:'pyrus-table',value:{columns:['А','Б'],rows:[['1','2'],['3','4']]}},
+  {key:'c1',label:'Срочно',kind:'checkbox',value:true}
+ ]}};
+ const ui=await popup(saved,(options,url)=>{
+  if(options.files)return [];
+  if(options.world==='MAIN')return [{result:[{key:'c1',id:'11'}]}];
+  const method=options.args[0];
+  if(method==='preview')return [{result:{url,recognized:2,data:saved.snapshot.fields.map(f=>({...f,reason:'',deferred:false}))}}];
+  if(method==='prefill')return [{result:{url,hasValues:false,data:[{key:'c1',label:'Срочно',kind:'checkbox',value:true,domIndex:0}]}}];
+  return [{result:{url,data:[]}}];
+ });
+ let copied='';
+ Object.defineProperty(ui.w.navigator,'clipboard',{value:{writeText:async text=>{copied=text;}},configurable:true});
+ try{
+  assert.equal(ui.el('source').classList.contains('has-source'),true);
+  assert.equal(ui.el('step1').classList.contains('is-done'),true);
+  assert.equal(ui.el('step2').classList.contains('is-active'),true);
+  await ui.el('preview').onclick();
+  assert.match(ui.el('fields').textContent,/Таблица: 2 стр\., 2 стлб\./);
+  assert.match(ui.el('fields').textContent,/Значение: Да/);
+  await ui.el('preparePrefill').onclick();
+  assert.equal(ui.el('prefillCopy').disabled,false);
+  await ui.el('prefillCopy').onclick();
+  assert.match(copied,/t#uf42&f11=true/);
+  assert.match(ui.el('prefillCopy').textContent,/Скопировано/);
+ }finally{ui.close();}
+});

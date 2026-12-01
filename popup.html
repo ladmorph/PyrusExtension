@@ -1,35 +1,159 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><title>Pyrus · перенос полей</title><link rel="stylesheet" href="style.css"></head><body>
-<header><b class="logo" aria-hidden="true">P ↗</b><div><h1>Перенос полей</h1><small>Pyrus · задачи одного шаблона</small></div><small id="version"></small></header>
-<nav class="tabs" role="tablist" aria-label="Действия с формой"><button id="transferTab" role="tab" aria-selected="true" aria-controls="transferPanel">Перенос</button><button id="replacementTab" role="tab" aria-selected="false" aria-controls="replacementPanel">Замена</button></nav>
-<div id="transferPanel" role="tabpanel" aria-labelledby="transferTab">
-<nav id="steps">① Сохранить источник → ② Заполнить черновик</nav>
-<section><h2>1. Исходная задача</h2><p>Раскройте нужные разделы и сохраните доступные поля.</p><button id="capture">Сохранить поля этой задачи</button><div id="source" class="notice">Нет сохранённых полей</div></section>
-<section><h2>2. Целевой черновик</h2><p>Откройте черновик того же шаблона. Пустые поля и ячейки будут дополнены, заполненные значения сохранятся.</p>
-<button id="fillAll">Заполнить черновик</button>
-<label class="option"><input type="checkbox" id="overwrite"> Заменять заполненные значения</label>
-<label class="option"><input type="checkbox" id="tryPrefill" checked> Сначала пробовать предзаполнение по ссылке</label>
-<small>Ссылка используется для пустого черновика и полей с подтверждёнными номерами. Затем продолжается обычный перенос.</small>
-<details><summary>Выборочный перенос</summary><button id="preview" class="secondary">Сопоставить поля</button><div id="review" hidden><div class="toolbar"><b id="counts"></b><button id="selectAll" class="link">Выбрать все</button><button id="selectNone" class="link">Снять выбор</button></div><input id="search" type="search" placeholder="Найти поле" aria-label="Поиск полей"><div id="fields"></div></div><button id="apply" disabled>Заполнить выбранные поля</button></details>
-<details class="fast-transfer"><summary>Подготовить ссылку отдельно</summary><p>Можно открыть новый черновик с предзаполнением, сохранив текущую вкладку.</p><button id="preparePrefill" class="secondary">Собрать ссылку из сохранённых полей</button><div id="prefillSummary" class="inline-status" role="status"></div><div id="prefillResult" hidden><label for="prefillUrl">Ссылка на новый черновик</label><textarea id="prefillUrl" rows="3" readonly></textarea><button id="prefillOpen">Открыть новый черновик</button></div>
-<label for="nativePrefillUrl">Или вставьте готовую ссылку из Pyrus</label><textarea id="nativePrefillUrl" rows="2" placeholder="https://pyrus.example/t#uf123&amp;f1=..." spellcheck="false"></textarea><button id="openNativePrefill" class="secondary">Открыть готовую ссылку</button></details>
-<small>Дождитесь завершения, проверьте результат и сохраните задачу в Pyrus.</small></section>
-<footer><small>Сохранённые поля хранятся до закрытия браузера.</small><button id="clear" class="link danger">Удалить сохранённые поля</button></footer>
-</div>
-<section id="replacementPanel" role="tabpanel" aria-labelledby="replacementTab" hidden>
-<div class="section-heading"><h2>Поиск и замена</h2></div>
-<div class="replacement-fields">
-<div class="replacement-field"><label for="replaceFind">Найти</label><div class="text-field"><textarea id="replaceFind" rows="2" placeholder="Исходный текст" spellcheck="false" autocomplete="off"></textarea><button id="replaceFindClear" class="input-clear" type="button" aria-label="Очистить текст поиска" title="Очистить поиск">×</button></div><small>Можно вставить несколько строк.</small></div>
-<div class="replacement-field"><label for="replaceWith">Заменить на</label><div class="text-field"><textarea id="replaceWith" rows="2" placeholder="Новый текст" aria-describedby="replaceWithHint" spellcheck="false" autocomplete="off"></textarea><button id="replaceWithClear" class="input-clear" type="button" aria-label="Очистить текст замены" title="Очистить замену">×</button></div><small id="replaceWithHint">Пусто — удалить найденный текст.</small></div>
-</div>
-<fieldset id="replaceMode"><legend>Что заменять <span>Регистр учитывается</span></legend><div class="mode-options">
-<label class="mode-option"><input id="replaceExact" type="radio" name="replaceMode" value="exact" checked><span class="mode-content"><strong>Всё значение</strong><small>Полное совпадение.</small><span class="mode-example">тест → новый</span></span></label>
-<label class="mode-option"><input id="replaceContains" type="radio" name="replaceMode" value="contains"><span class="mode-content"><strong>Внутри текста</strong><small>Все вхождения.</small><span class="mode-example">мой тест → мой новый</span></span></label>
-</div></fieldset>
-<div id="replaceSummary" class="inline-status" role="status"></div><div id="replaceResults"></div>
-<div class="replacement-actions"><button id="replacePreview" class="secondary">Найти совпадения</button><button id="replaceApply" disabled>Применить замену</button></div>
-<div class="replacement-footer"><small>Ctrl+Enter — найти совпадения.<br>Настройки сохраняются до закрытия браузера.</small><button id="replaceClear" class="link">Очистить всё</button></div>
-<details class="replacement-help"><summary>Какие значения можно заменить</summary><p>Работает в открытых полях и видимых ячейках таблиц. Поддержаны текст и одиночные списки с точным существующим вариантом. Очистка списков и замена множественного выбора недоступны. Проверьте предпросмотр, затем сохраните результат в Pyrus.</p></details>
-</section>
-<div id="status" class="notice" role="status" aria-live="polite">Начните с сохранения исходной задачи.</div>
-<script src="prefill.js"></script><script src="popup.js"></script></body></html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Pyrus · перенос полей</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <b class="logo" aria-hidden="true">P ↗</b>
+    <div class="brand">
+      <h1>Перенос полей</h1>
+      <small>Pyrus · задачи одного шаблона</small>
+    </div>
+    <small id="version" class="version-pill"></small>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Действия с формой">
+    <button id="transferTab" role="tab" aria-selected="true" aria-controls="transferPanel">Перенос</button>
+    <button id="replacementTab" role="tab" aria-selected="false" aria-controls="replacementPanel">Замена</button>
+  </nav>
+
+  <div id="transferPanel" role="tabpanel" aria-labelledby="transferTab">
+    <nav id="steps" class="stepper" aria-label="Порядок действий">
+      <span id="step1" class="step is-active">① Сохранить источник</span>
+      <span class="step-arrow" aria-hidden="true">→</span>
+      <span id="step2" class="step">② Заполнить черновик</span>
+    </nav>
+
+    <section class="card">
+      <h2>1. Исходная задача</h2>
+      <p>Раскройте нужные разделы и сохраните доступные поля.</p>
+      <button id="capture" class="secondary">Сохранить поля этой задачи</button>
+      <div id="source" class="notice source-badge">Нет сохранённых полей</div>
+    </section>
+
+    <section class="card">
+      <h2>2. Целевой черновик</h2>
+      <p>Откройте черновик того же шаблона. Пустые поля и ячейки будут дополнены, заполненные значения сохранятся.</p>
+      <button id="fillAll">Заполнить черновик</button>
+
+      <div class="options-group">
+        <label class="option"><input type="checkbox" id="overwrite"> <span>Заменять заполненные значения</span></label>
+        <label class="option"><input type="checkbox" id="tryPrefill" checked> <span>Сначала пробовать предзаполнение по ссылке</span></label>
+        <small class="option-hint">Ссылка используется для пустого черновика и полей с подтверждёнными номерами. Затем продолжается обычный перенос.</small>
+      </div>
+
+      <details>
+        <summary>Выборочный перенос</summary>
+        <button id="preview" class="secondary">Сопоставить поля</button>
+        <div id="review" hidden>
+          <div class="toolbar">
+            <b id="counts"></b>
+            <button id="selectAll" class="link">Выбрать все</button>
+            <button id="selectNone" class="link">Снять выбор</button>
+          </div>
+          <input id="search" type="search" placeholder="Найти поле по названию…" aria-label="Поиск полей">
+          <div id="fields"></div>
+        </div>
+        <button id="apply" disabled>Заполнить выбранные поля</button>
+      </details>
+
+      <details class="fast-transfer">
+        <summary>Подготовить ссылку отдельно</summary>
+        <p>Можно открыть новый черновик с предзаполнением, сохранив текущую вкладку.</p>
+        <button id="preparePrefill" class="secondary">Собрать ссылку из сохранённых полей</button>
+        <div id="prefillSummary" class="inline-status" role="status"></div>
+        <div id="prefillResult" hidden>
+          <label for="prefillUrl">Ссылка на новый черновик</label>
+          <textarea id="prefillUrl" rows="3" readonly></textarea>
+          <div class="prefill-actions">
+            <button id="prefillOpen">Открыть черновик</button>
+            <button id="prefillCopy" class="secondary" type="button">Скопировать</button>
+          </div>
+        </div>
+        <label for="nativePrefillUrl">Или вставьте готовую ссылку из Pyrus</label>
+        <textarea id="nativePrefillUrl" rows="2" placeholder="https://pyrus.example/t#uf123&amp;f1=..." spellcheck="false"></textarea>
+        <button id="openNativePrefill" class="secondary">Открыть готовую ссылку</button>
+      </details>
+
+      <small class="card-footnote">Дождитесь завершения, проверьте результат и сохраните задачу в Pyrus.</small>
+    </section>
+
+    <footer>
+      <small>Сохранённые поля хранятся до закрытия браузера.</small>
+      <button id="clear" class="link danger">Удалить сохранённые поля</button>
+    </footer>
+  </div>
+
+  <section id="replacementPanel" class="card" role="tabpanel" aria-labelledby="replacementTab" hidden>
+    <div class="section-heading">
+      <h2>Поиск и замена</h2>
+    </div>
+    <div class="replacement-fields">
+      <div class="replacement-field">
+        <label for="replaceFind">Найти</label>
+        <div class="text-field">
+          <textarea id="replaceFind" rows="2" placeholder="Исходный текст" spellcheck="false" autocomplete="off"></textarea>
+          <button id="replaceFindClear" class="input-clear" type="button" aria-label="Очистить текст поиска" title="Очистить поиск">×</button>
+        </div>
+        <small>Можно вставить несколько строк.</small>
+      </div>
+      <div class="replacement-field">
+        <label for="replaceWith">Заменить на</label>
+        <div class="text-field">
+          <textarea id="replaceWith" rows="2" placeholder="Новый текст" aria-describedby="replaceWithHint" spellcheck="false" autocomplete="off"></textarea>
+          <button id="replaceWithClear" class="input-clear" type="button" aria-label="Очистить текст замены" title="Очистить замену">×</button>
+        </div>
+        <small id="replaceWithHint">Пусто — удалить найденный текст.</small>
+      </div>
+    </div>
+
+    <fieldset id="replaceMode">
+      <legend>Что заменять <span>Регистр учитывается</span></legend>
+      <div class="mode-options">
+        <label class="mode-option">
+          <input id="replaceExact" type="radio" name="replaceMode" value="exact" checked>
+          <span class="mode-content">
+            <strong>Всё значение</strong>
+            <small>Полное совпадение.</small>
+            <span class="mode-example">тест → новый</span>
+          </span>
+        </label>
+        <label class="mode-option">
+          <input id="replaceContains" type="radio" name="replaceMode" value="contains">
+          <span class="mode-content">
+            <strong>Внутри текста</strong>
+            <small>Все вхождения.</small>
+            <span class="mode-example">мой тест → мой новый</span>
+          </span>
+        </label>
+      </div>
+    </fieldset>
+
+    <div id="replaceSummary" class="inline-status" role="status"></div>
+    <div id="replaceResults"></div>
+
+    <div class="replacement-actions">
+      <button id="replacePreview" class="secondary">Найти совпадения</button>
+      <button id="replaceApply" disabled>Применить замену</button>
+    </div>
+
+    <div class="replacement-footer">
+      <small>Ctrl+Enter — найти совпадения.<br>Настройки сохраняются до закрытия браузера.</small>
+      <button id="replaceClear" class="link">Очистить всё</button>
+    </div>
+
+    <details class="replacement-help">
+      <summary>Какие значения можно заменить</summary>
+      <p>Работает в открытых полях и видимых ячейках таблиц. Поддержаны текст и одиночные списки с точным существующим вариантом. Очистка списков и замена множественного выбора недоступны. Проверьте предпросмотр, затем сохраните результат в Pyrus.</p>
+    </details>
+  </section>
+
+  <div id="status" class="notice status-bar" role="status" aria-live="polite">Начните с сохранения исходной задачи.</div>
+
+  <script src="prefill.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
