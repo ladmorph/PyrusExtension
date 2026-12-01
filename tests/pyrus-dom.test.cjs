@@ -555,3 +555,39 @@ test('table supports numeric, date and textarea cells while still rejecting unkn
  assert.equal(target.document.querySelector('textarea').value,'Комментарий');
  source.close();target.close();
 });
+
+test('table cellCatalog selects flat multi-column rows and two-level hierarchical paths',async()=>{
+ const makeTable=val=>'<div class="viewTableFieldNew"><div class="viewTableFieldNew__title"><span class="formFieldTitle__textValue">Позиции</span></div><div class="headerHolder"><table><thead><tr><th class="headerCell">Справочник</th></tr></thead></table></div><table><tbody><tr class="viewTableRow"><td class="formCell viewTableCell"><div class="cellCatalog"><input class="cellField__focusTarget" value=""><input tabindex="-1" class="cellCatalog__input" value="'+val+'"></div></td></tr></tbody></table></div>';
+ // 1. Flat 2-column catalog in .cellCatalog__popuper (real Pyrus markup)
+ const flatSrc=page(makeTable('alpha.test, внутренняя')),flatTarget=page(makeTable(''));
+ const flatInput=flatTarget.document.querySelector('.cellCatalog__input');
+ flatInput.addEventListener('pointerdown',()=>{
+  if(flatTarget.document.querySelector('.cellCatalog__popuper'))return;
+  const popup=flatTarget.document.createElement('div');popup.className='cellCatalog__popuper';
+  popup.innerHTML='<div class="dropdownList__wrapper"><table class="dropdownList dropdownList_table"><tbody><tr class="dropdownList__item dropdownList__item_table" title="alpha.test, внутренняя"><td class="baseTable__cell">alpha.test</td><td class="baseTable__cell">внутренняя</td></tr><tr class="dropdownList__item dropdownList__item_table" title="beta.test, внутренняя"><td class="baseTable__cell">beta.test</td><td class="baseTable__cell">внутренняя</td></tr></tbody></table></div>';
+  popup.querySelectorAll('tr').forEach(tr=>tr.addEventListener('click',()=>{flatInput.value=tr.getAttribute('title');popup.remove();}));
+  flatTarget.document.body.append(popup);
+ });
+ const flatFields=await flatSrc.pyrusTransfer.captureTables();
+ const flatRes=await flatTarget.pyrusTransfer.apply(flatFields,[flatFields[0].key],true);
+ assert.equal(flatRes[0].status,'dispatched');assert.equal(flatInput.value,'alpha.test, внутренняя');
+ flatSrc.close();flatTarget.close();
+
+ // 2. Two-level hierarchical catalog ("внутренняя / eas.startups.su")
+ const hierSrc=page(makeTable('внутренняя / eas.startups.su')),hierTarget=page(makeTable(''));
+ const hierInput=hierTarget.document.querySelector('.cellCatalog__input');
+ hierInput.addEventListener('pointerdown',()=>{
+  if(hierTarget.document.querySelector('.cellCatalog__popuper'))return;
+  const popup=hierTarget.document.createElement('div');popup.className='cellCatalog__popuper';
+  popup.innerHTML='<div class="dropdownList__wrapper"><div class="dropdownList__item">внутренняя</div><div class="dropdownList__item">внешняя</div></div>';
+  popup.querySelectorAll('.dropdownList__item')[0].addEventListener('click',()=>{
+   popup.innerHTML='<div class="dropdownList__wrapper"><div class="dropdownList__item">eas.startups.su</div><div class="dropdownList__item">other.startups.su</div></div>';
+   popup.querySelectorAll('.dropdownList__item')[0].addEventListener('click',()=>{hierInput.value='внутренняя / eas.startups.su';popup.remove();});
+  });
+  hierTarget.document.body.append(popup);
+ });
+ const hierFields=await hierSrc.pyrusTransfer.captureTables();
+ const hierRes=await hierTarget.pyrusTransfer.apply(hierFields,[hierFields[0].key],true);
+ assert.equal(hierRes[0].status,'dispatched');assert.equal(hierInput.value,'внутренняя / eas.startups.su');
+ hierSrc.close();hierTarget.close();
+});

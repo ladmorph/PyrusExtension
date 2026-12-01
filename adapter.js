@@ -118,7 +118,8 @@
     if(!wanted)return false;
     const cells=catalog?[...option.querySelectorAll('td,[role="cell"],[role="gridcell"]')].filter(visible):[];
     const named=option.querySelector('.completionMenuItem__name');
-    if(valueText(option.textContent)===wanted || (named && valueText(named.textContent)===wanted) || cells.some(cell=>valueText(cell.textContent)===wanted))return true;
+    const title=option.getAttribute?.('title');
+    if(valueText(option.textContent)===wanted || (title && valueText(title)===wanted) || (named && valueText(named.textContent)===wanted) || cells.some(cell=>valueText(cell.textContent)===wanted))return true;
     // Pyrus can render the selected value as several column texts separated by punctuation.
     // Require all nonempty visible cells, in order, with no extra words or digits.
     const texts=cells.map(cell=>valueText(cell.textContent)).filter(Boolean);
@@ -157,7 +158,8 @@
     let el=field.el;
     const previous=el.value;
     const tableChoice=el.matches('.cellRadioButton__input');
-    const popupSelector=tableChoice?'.cellRadioButton__popuper':'.inputCompletion__popup';
+    const tableCatalog=el.matches('.cellCatalog__input');
+    const popupSelector=tableChoice?'.cellRadioButton__popuper':tableCatalog?'.cellCatalog__popuper':'.inputCompletion__popup';
     const closePicker=()=>{
       el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}));
       el.dispatchEvent(new KeyboardEvent('keyup',{key:'Escape',code:'Escape',bubbles:true}));
@@ -166,7 +168,7 @@
     if(field.kind!=='pyrus-multi-choice' && valueText(previous)===valueText(value))return;
     const existingPopups=new Set([...document.querySelectorAll(popupSelector)].filter(visible));
     const refresh=()=>{const current=field.resolve?.();if(current&&current!==el)el=current;};
-    if(tableChoice){
+    if(tableChoice||tableCatalog){
       el=await openTableChoice(field);
     }else{
       el.focus();
@@ -174,13 +176,16 @@
       if(icon)icon.click();else el.click();
     }
     // Table choice input displays the selected label; it is not a search editor.
-    if(!tableChoice)writeNative(el,value);
+    const pathParts=tableCatalog?String(value).split(/\s*\/\s*/).map(valueText).filter(Boolean):[];
+    let pathStep=0;
+    if(!tableChoice && !(tableCatalog && pathParts.length>1))writeNative(el,value);
     try {
-      const searchQueries=[...new Set([String(value),String(value).split(/[,;:|/(\[]/)[0].trim(),String(value).trim().split(/\s+/).slice(0,2).join(' '),String(value).trim().split(/\s+/)[0]].filter(Boolean))];
+      const leafPart=pathParts.length>1?pathParts[pathParts.length-1]:'';
+      const searchQueries=[...new Set([String(value),leafPart,String(value).split(/[,;:|/(\[]/)[0].trim(),String(value).trim().split(/\s+/).slice(0,2).join(' '),String(value).trim().split(/\s+/)[0]].filter(Boolean))];
       for(let attempt=0;attempt<(field.kind==='pyrus-catalog'?40:20);attempt++) {
-        if(field.kind==='pyrus-catalog' && attempt>0 && attempt%10===0 && searchQueries[attempt/10])writeNative(el,searchQueries[attempt/10]);
+        if(field.kind==='pyrus-catalog' && !(tableCatalog && pathStep>0) && attempt>0 && attempt%10===0 && searchQueries[attempt/10])writeNative(el,searchQueries[attempt/10]);
         await delay(field.kind==='pyrus-catalog'?150:attempt<2?40:attempt<5?80:150);
-        if(tableChoice)refresh();
+        if(tableChoice||tableCatalog)refresh();
         const ids=[...(el.getAttribute('aria-owns')||'').split(/\s+/),...(el.getAttribute('aria-controls')||'').split(/\s+/)].filter(Boolean);
         let panels=ids.map(id=>document.getElementById(id)).filter(p=>p&&visible(p));
         if(!panels.length){
@@ -190,20 +195,29 @@
             if(opened.length===1)popups=opened;
           }
           if(popups.length>1)throw new Error('choice-popup-ambiguous');
-          if(popups.length===1 && (document.activeElement===el || el.getAttribute('aria-expanded')==='true' || tableChoice&&!existingPopups.has(popups[0])))panels=popups;
+          if(popups.length===1 && (document.activeElement===el || el.getAttribute('aria-expanded')==='true' || (tableChoice||tableCatalog)&&!existingPopups.has(popups[0])))panels=popups;
           else if(!popups.length){const lists=[...document.querySelectorAll('[role="listbox"]')].filter(visible);if(lists.length===1)panels=lists;}
         }
-        const optionSelector=tableChoice?'.dropdownList__control,[role="option"]':field.kind==='pyrus-catalog'?'.completionTableMenuItem,[role="option"],[role="row"],tbody tr':'.completionMenuItem,[role="option"]';
+        const optionSelector=tableChoice?'.dropdownList__control,[role="option"]':tableCatalog?'.dropdownList__item,.dropdownList__control,.completionTableMenuItem,[role="option"],[role="row"],tbody tr':field.kind==='pyrus-catalog'?'.completionTableMenuItem,[role="option"],[role="row"],tbody tr':'.completionMenuItem,[role="option"]';
         let candidates=[...new Set(panels.flatMap(p=>[...p.querySelectorAll(optionSelector)]))].filter(o=>visible(o)&&o.getAttribute('aria-disabled')!=='true');
         // A row can contain a role=option; count its clickable item only once.
         candidates=candidates.filter(o=>!candidates.some(other=>other!==o && o.contains(other)));
-        const options=candidates.filter(o=>!o.disabled && (tableChoice?valueText((o.querySelector('.dropdownList__itemTextContent')||o.querySelector('.dropdownList__itemText')||o).textContent)===valueText(value):matchOption(o,value,field.kind==='pyrus-catalog')));
+        const targetValue=tableCatalog&&pathParts.length>1&&pathStep===pathParts.length-1?pathParts[pathStep]:value;
+        const options=candidates.filter(o=>!o.disabled && (tableChoice?valueText((o.querySelector('.dropdownList__itemTextContent')||o.querySelector('.dropdownList__itemText')||o).textContent)===valueText(value):matchOption(o,value,field.kind==='pyrus-catalog')||(targetValue!==value&&matchOption(o,targetValue,true))));
         if(options.length>1)throw new Error('choice-ambiguous');
         if(options.length===1){
-          activateOption(options[0],value,field.kind==='pyrus-catalog');
+          activateOption(options[0],targetValue,field.kind==='pyrus-catalog');
           if(field.kind==='pyrus-catalog'||field.kind==='pyrus-multi-choice'){await delay(200);}
           else{for(const step of [40,80,80]){await delay(step);if(tableChoice)refresh();if(valueText(el.value)===valueText(value))break;}}
           closePicker();return;
+        }
+        if(tableCatalog && pathParts.length>1 && pathStep<pathParts.length-1){
+          const parentOptions=candidates.filter(o=>!o.disabled && matchOption(o,pathParts[pathStep],true));
+          if(parentOptions.length===1){
+            activateOption(parentOptions[0],pathParts[pathStep],true);
+            pathStep++;
+            await delay(100);
+          }
         }
       }
       throw new Error('choice-option-not-found');

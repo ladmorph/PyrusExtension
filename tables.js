@@ -94,6 +94,7 @@
         if(!el){cell.click();await pause(100);el=cell.querySelector('[contenteditable="true"],input:not(.cellField__focusTarget):not([type="hidden"]),textarea,select');}
         if(!el||el.disabled||el.readOnly)throw Error('table-editor-unsupported');
         const kind=el.matches('.cellString__content[contenteditable="true"]')?'pyrus-text'
+          :el.matches('.cellCatalog__input')?'pyrus-catalog'
           :el.matches('.cellRadioButton__input,[role="combobox"]')?'pyrus-choice'
           :el.type==='checkbox'?'checkbox'
           :el.tagName==='SELECT'?'select'
@@ -102,7 +103,7 @@
           :null;
         if(!kind)throw Error('table-editor-unsupported');
         if(el.closest('.horizontalMultiInput')||el.matches('[type="file"],[type="password"]'))throw Error('table-editor-unsupported');
-        const resolve=()=>cells(rowAt(root,r)||{children:[]})[map[c]]?.querySelector('.cellRadioButton__input');
+        const resolve=()=>cells(rowAt(root,r)||{children:[]})[map[c]]?.querySelector('.cellRadioButton__input,.cellCatalog__input');
         await setValue({el,kind,resolve},valueToWrite);
         let accepted=false;
         for(let attempt=0;attempt<15;attempt++){const live=cells(rowAt(root,r)||{children:[]})[map[c]];if(live&&JSON.stringify(read(live))===JSON.stringify(valueToWrite)){accepted=true;break;}await pause(attempt<2?25:attempt<5?50:100);}
