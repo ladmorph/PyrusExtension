@@ -1,5 +1,6 @@
 (() => {
   const norm=v=>String(v??'').normalize('NFKC').replace(/\s+/g,' ').replace(/\s*\*\s*$/,'').trim();
+  const normValue=v=>String(v??'').normalize('NFKC').replace(/\s+/g,' ').trim();
   const visible=el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const roots=()=>[...document.querySelectorAll('.viewTableFieldNew')].filter(visible);
@@ -27,10 +28,10 @@
   };
   function read(cell){
     const text=cell.querySelector('.cellString__content');
-    if(text)return norm(text.innerText??text.textContent);
+    if(text)return normValue(text.innerText??text.textContent);
     const input=cell.querySelector('input:not(.cellField__focusTarget):not([type="hidden"]),textarea,select');
-    if(input)return input.type==='checkbox'?input.checked:norm(input.value);
-    return norm(cell.textContent);
+    if(input)return input.type==='checkbox'?input.checked:normValue(input.value);
+    return normValue(cell.textContent);
   }
   const data=root=>({columns:columns(root),rows:rows(root).map(row=>cells(row).map(read)).filter(row=>row.some(v=>v!==''&&v!==false))});
   async function prepare(root,source=false){
@@ -38,8 +39,8 @@
     let previous='',stable=0,value;
     // Scrolling starts asynchronous rendering. A single fixed delay can capture
     // an empty source or mistake an unloaded target for an unsupported table.
-    for(let attempt=0;attempt<20;attempt++){
-      await pause(100);
+    for(let attempt=0;attempt<22;attempt++){
+      await pause(attempt<4?50:100);
       value=data(root);
       const renderedRows=rows(root).length,signature=JSON.stringify([value,renderedRows]);
       stable=signature===previous?stable+1:0;previous=signature;
@@ -98,7 +99,7 @@
         const resolve=()=>cells(rowAt(root,r)||{children:[]})[map[c]]?.querySelector('.cellRadioButton__input');
         await setValue({el,kind,resolve},valueToWrite);
         let accepted=false;
-        for(let attempt=0;attempt<15;attempt++){const live=cells(rowAt(root,r)||{children:[]})[map[c]];if(live&&JSON.stringify(read(live))===JSON.stringify(valueToWrite)){accepted=true;break;}await pause(100);}
+        for(let attempt=0;attempt<15;attempt++){const live=cells(rowAt(root,r)||{children:[]})[map[c]];if(live&&JSON.stringify(read(live))===JSON.stringify(valueToWrite)){accepted=true;break;}await pause(attempt<2?25:attempt<5?50:100);}
         if(!accepted)throw Error('table-cell-not-confirmed');
         writtenCells++;
       }
@@ -107,25 +108,34 @@
     return {expected,allowExtraRows:!overwrite,preservedCells,writtenCells,extraRows};
   }
   async function prepareCapture(){
-    const positions=[...new Set([document.scrollingElement,...document.querySelectorAll('*')])].filter(el=>el&&(el===document.scrollingElement||el.scrollHeight>el.clientHeight||el.scrollWidth>el.clientWidth||el.scrollTop||el.scrollLeft)).map(el=>[el,el.scrollTop,el.scrollLeft]);
+    const tableRoots=roots();
+    if(!tableRoots.length)return new Map();
+    const scrollContainers=new Set();
+    if(document.scrollingElement)scrollContainers.add(document.scrollingElement);
+    for(const root of tableRoots){
+      for(let el=root.parentElement;el;el=el.parentElement)scrollContainers.add(el);
+    }
+    const positions=[...scrollContainers].filter(el=>el===document.scrollingElement||el.scrollHeight>el.clientHeight||el.scrollWidth>el.clientWidth||el.scrollTop||el.scrollLeft).map(el=>[el,el.scrollTop,el.scrollLeft]);
     const captured=new Map();
-    try{for(const root of roots()){
+    try{for(const root of tableRoots){
       captured.set(root,await prepare(root,true));
     }}finally{for(const [el,top,left] of positions){el.scrollTop=top;el.scrollLeft=left;}}
     return captured;
   }
   // Replacement addresses individual rendered cells; it never rewrites a whole table.
   function replacementCells(readback=false){
-    return roots().flatMap(root=>rows(root).flatMap((row,r)=>cells(row).map((cell,c)=>({root,cell,r,c}))))
-      .map(({root,cell,r,c})=>{
+    return roots().flatMap(root=>{
+      const tableRows=rows(root),tableCols=columns(root);
+      const title=norm(root.querySelector('.viewTableFieldNew__title .formFieldTitle__textValue,.viewTableFieldNew__title')?.textContent)||'Таблица';
+      return tableRows.flatMap((row,r)=>cells(row).map((cell,c)=>{
         const el=cell.querySelector('.cellString__content,input:not(.cellField__focusTarget):not([type="hidden"]),textarea,select');
         if(!el || !visible(el) || (!readback&&(el.disabled || el.readOnly || el.closest('[contenteditable="false"]'))) || el.closest('.horizontalMultiInput'))return null;
         const kind=el.matches(readback?'.cellString__content':'.cellString__content[contenteditable="true"]')?'pyrus-text':el.matches('.cellRadioButton__input')?'pyrus-choice':el.tagName==='SELECT'&&!el.multiple?'select':el.tagName==='TEXTAREA'?'textarea':el.closest('.cellString__main')&&el.matches('input[type="text"],input:not([type])')&&!el.hasAttribute('aria-autocomplete')?'text':null;
         if(!kind)return null;
-        const title=norm(root.querySelector('.viewTableFieldNew__title .formFieldTitle__textValue,.viewTableFieldNew__title')?.textContent)||'Таблица';
         const value=kind==='pyrus-text'?(el.innerText??el.textContent):el.value;
-        return {el,cell,root,r,c,rowCount:rows(root).length,columnNames:columns(root),kind,value,label:title+' · строка '+(r+1)+' · '+(columns(root)[c]||'столбец '+(c+1)),resolve:()=>cells(rows(root)[r]||{children:[]})[c]?.querySelector('.cellRadioButton__input')};
-      }).filter(Boolean);
+        return {el,cell,root,r,c,rowCount:tableRows.length,columnNames:tableCols,kind,value,label:title+' · строка '+(r+1)+' · '+(tableCols[c]||'столбец '+(c+1)),resolve:()=>cells(rowAt(root,r)||{children:[]})[c]?.querySelector('.cellRadioButton__input')};
+      }).filter(Boolean));
+    });
   }
   globalThis.pyrusTables={roots,data,prepare,verify,apply,prepareCapture,replacementCells};
 })();

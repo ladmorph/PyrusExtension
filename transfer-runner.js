@@ -4,6 +4,7 @@
  globalThis.pyrusTransferRunner={version:2,start(execute,mode='transfer'){
   if(running)throw Error('Операция уже выполняется на этой странице.');
   running=true;
+  document.querySelectorAll('.pyrus-operation-progress').forEach(el=>el.remove());
   const banner=document.createElement('div');banner.className='pyrus-operation-progress';
   banner.setAttribute('role','region');banner.setAttribute('aria-label','Ход операции Pyrus');
   banner.style.cssText='position:fixed;right:20px;top:20px;z-index:2147483647;width:380px;max-width:calc(100vw - 40px);box-sizing:border-box;background:#fff;color:#172b4d;padding:20px;border:1px solid #dce6ed;border-radius:18px;font:14px/1.5 Segoe UI,sans-serif;box-shadow:0 12px 48px #1235';

@@ -179,7 +179,7 @@
       const searchQueries=[...new Set([String(value),String(value).split(/[,;:|/(\[]/)[0].trim(),String(value).trim().split(/\s+/).slice(0,2).join(' '),String(value).trim().split(/\s+/)[0]].filter(Boolean))];
       for(let attempt=0;attempt<(field.kind==='pyrus-catalog'?40:20);attempt++) {
         if(field.kind==='pyrus-catalog' && attempt>0 && attempt%10===0 && searchQueries[attempt/10])writeNative(el,searchQueries[attempt/10]);
-        await delay(150);
+        await delay(attempt<2?40:attempt<5?80:150);
         if(tableChoice)refresh();
         const ids=[...(el.getAttribute('aria-owns')||'').split(/\s+/),...(el.getAttribute('aria-controls')||'').split(/\s+/)].filter(Boolean);
         let panels=ids.map(id=>document.getElementById(id)).filter(p=>p&&visible(p));
@@ -199,7 +199,12 @@
         candidates=candidates.filter(o=>!candidates.some(other=>other!==o && o.contains(other)));
         const options=candidates.filter(o=>!o.disabled && (tableChoice?valueText((o.querySelector('.dropdownList__itemTextContent')||o.querySelector('.dropdownList__itemText')||o).textContent)===valueText(value):matchOption(o,value,field.kind==='pyrus-catalog')));
         if(options.length>1)throw new Error('choice-ambiguous');
-        if(options.length===1){activateOption(options[0],value,field.kind==='pyrus-catalog');await delay(200);closePicker();return;}
+        if(options.length===1){
+          activateOption(options[0],value,field.kind==='pyrus-catalog');
+          if(field.kind==='pyrus-catalog'||field.kind==='pyrus-multi-choice'){await delay(150);}
+          else{for(const step of [40,80,80]){await delay(step);if(tableChoice)refresh();if(valueText(el.value)===valueText(value))break;}}
+          closePicker();return;
+        }
       }
       throw new Error('choice-option-not-found');
     }catch(e){
@@ -237,9 +242,8 @@
     el.focus?.();
     if (el.tagName === 'SELECT' && el.multiple) [...el.options].forEach(o => { o.selected = value.includes(o.value); });
     else {
-      const prop = field.kind === 'checkbox' ? 'checked' : 'value';
       const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-      Object.getOwnPropertyDescriptor(proto, prop).set.call(el, value);
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
     }
     el.dispatchEvent(new Event('input', {bubbles:true}));
     el.dispatchEvent(new Event('change', {bubbles:true}));
@@ -270,11 +274,16 @@
     apply: async (source, keys, overwrite, expandedGroups=[]) => {
       const result = [];
       const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
+      const isController = kind => isPicker(kind) || ['select','multi-select','checkbox','radio'].includes(kind);
+      const isOwnBanner = node => Boolean(node?.closest?.('.pyrus-operation-progress') || node?.parentElement?.closest?.('.pyrus-operation-progress'));
       const waitForUpdate = (catalog=false) => new Promise(resolve => {
         if (typeof MutationObserver === 'undefined') { setTimeout(resolve,300); return; }
         let quiet, deadline;
         const finish = () => { observer.disconnect(); clearTimeout(quiet); clearTimeout(deadline); resolve(); };
-        const observer = new MutationObserver(() => { clearTimeout(quiet); quiet = setTimeout(finish,catalog?700:250); });
+        const observer = new MutationObserver(records => {
+          if (records.every(r => isOwnBanner(r.target))) return;
+          clearTimeout(quiet); quiet = setTimeout(finish,catalog?700:250);
+        });
         observer.observe(document.body,{childList:true,subtree:true,attributes:true,characterData:true});
         quiet=setTimeout(finish,catalog?1000:300);deadline=setTimeout(finish,catalog?6000:1500);
       });
@@ -337,10 +346,24 @@
             result.push({label:p.label,status:'dispatched',reason:'already-matched',message:'Значение уже совпадает с источником.'});continue;
           }
           const written=await setValue(p.target, p.value, preparedRoot===p.target.el,overwrite);
-          await waitForUpdate(p.target.kind==='pyrus-catalog');
-          if(globalThis.pyrusExpand)await globalThis.pyrusExpand.run({groupTitles,fields:selectedFields});
-          const resolved=plan(source,true,fieldKeys).find(f=>f.key===key);
-          const accepted=Boolean(resolved?.target && !resolved.reason && resolved.matching.mode!=='ambiguous' && (p.target.kind==='pyrus-table'?globalThis.pyrusTables.verify(resolved.target.el,written?.expected||p.value,written?.allowExtraRows):JSON.stringify(resolved.target.value)===JSON.stringify(p.value)));
+          const verifyField=()=>{
+            const resolved=plan(source,true,fieldKeys).find(f=>f.key===key);
+            return Boolean(resolved?.target && !resolved.reason && resolved.matching.mode!=='ambiguous' && (p.target.kind==='pyrus-table'?globalThis.pyrusTables.verify(resolved.target.el,written?.expected||p.value,written?.allowExtraRows):JSON.stringify(resolved.target.value)===JSON.stringify(p.value)));
+          };
+          let accepted=false;
+          if(isController(p.target.kind)){
+            await waitForUpdate(p.target.kind==='pyrus-catalog');
+            if(globalThis.pyrusExpand)await globalThis.pyrusExpand.run({groupTitles,fields:selectedFields});
+            accepted=verifyField();
+          }else{
+            await pause(20);
+            accepted=verifyField();
+            if(!accepted){
+              await waitForUpdate(false);
+              if(globalThis.pyrusExpand)await globalThis.pyrusExpand.run({groupTitles,fields:selectedFields});
+              accepted=verifyField();
+            }
+          }
           if(!accepted && isPicker(p.target.kind))blocked=true;
           const preserved=accepted&&written&&(written.preservedCells||written.extraRows);
           result.push({label:p.label,status:accepted?(preserved?'partial':'dispatched'):'unverified',reason:accepted?(preserved?'existing-values-preserved':'dom-value-matched'):'dom-value-mismatch',message:preserved?'Заполнено пустых ячеек: '+written.writtenCells+'. Сохранено заполненных ячеек: '+written.preservedCells+'. Дополнительных строк сохранено: '+written.extraRows+'.':accepted?'Значение передано. Проверьте сохранение в Pyrus.':'Значение не подтверждено в DOM. Проверьте поле вручную.'});

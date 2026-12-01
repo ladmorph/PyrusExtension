@@ -81,3 +81,17 @@ test('operation errors keep changes visible and restore the previous progress re
   assert.equal(w.pyrusProgress,previous);assert.equal(w.document.querySelector('input').value,'сохранить');assert.match(w.document.body.textContent,/Операция прервана/);assert.ok(!w.document.body.textContent.includes('private failure'));
  }finally{w.close();}
 });
+
+test('starting a new operation replaces a leftover progress banner and openNativePrefill rejects non-http tabs cleanly',async()=>{
+ const w=new JSDOM('<body></body>',{runScripts:'outside-only'}).window;w.document.hasFocus=()=>true;w.eval(code('transfer-runner.js'));
+ try{
+  w.pyrusTransferRunner.start(async()=>({data:[{status:'dispatched'}]}));await tick(130);
+  assert.equal(w.document.querySelectorAll('.pyrus-operation-progress').length,1);
+  w.pyrusTransferRunner.start(async()=>({data:[{status:'dispatched'}]}));await tick(130);
+  assert.equal(w.document.querySelectorAll('.pyrus-operation-progress').length,1);
+ }finally{w.close();}
+ const ui=await popup();try{
+  ui.setUrl('chrome://extensions');ui.el('nativePrefillUrl').value='https://pyrus.test/t#uf42&f11=x';
+  await ui.el('openNativePrefill').onclick();assert.equal(ui.opened.length,0);assert.match(ui.el('status').textContent,/обычной вкладке/);
+ }finally{ui.close();}
+});

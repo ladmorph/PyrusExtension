@@ -144,7 +144,8 @@ action('prefillOpen',async()=>{if(!preparedPrefill)throw Error('Сначала �
 $('nativePrefillUrl').oninput=selection;
 action('openNativePrefill',async()=>{
  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
- const origin=snapshot?new URL(snapshot.url).origin:new URL(tab?.url||'').origin;
+ if(!snapshot&&!/^https?:/.test(tab?.url||''))throw Error('Откройте задачу Pyrus в обычной вкладке.');
+ const origin=snapshot?new URL(snapshot.url).origin:new URL(tab.url).origin;
  const parsed=pyrusPrefill.parseNativeLink($('nativePrefillUrl').value,origin);
  await chrome.tabs.create({url:parsed.url,active:true});window.close();
 });

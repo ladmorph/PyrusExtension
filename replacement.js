@@ -1,9 +1,18 @@
 (() => {
  if(globalThis.pyrusReplacement?.version===2)return;
  let plan=null;
+ const withSelectText=f=>f.kind==='select'?{...f,value:f.el.selectedOptions[0]?.textContent??''}:f;
+ function scalarFields(readback=false){
+  return globalThis.pyrusTransfer.replacementFields(readback).map(withSelectText);
+ }
+ function cellFields(readback=false){
+  const cells=globalThis.pyrusTables.replacementCells(readback);
+  if(!cells.length)return [];
+  const tableKeys=new Map(globalThis.pyrusTransfer.replacementTables().map(t=>[t.el,t.key]));
+  return cells.map(f=>withSelectText({...f,tableKey:tableKeys.get(f.root)}));
+ }
  function fields(readback=false){
-  const tables=globalThis.pyrusTransfer.replacementTables();
-  return [...globalThis.pyrusTransfer.replacementFields(readback),...globalThis.pyrusTables.replacementCells(readback).map(f=>({...f,tableKey:tables.find(t=>t.el===f.root)?.key}))].map(f=>f.kind==='select'?{...f,value:f.el.selectedOptions[0]?.textContent??''}:f);
+  return [...scalarFields(readback),...cellFields(readback)];
  }
  function selectOption(field,value){
   const matches=[...field.el.options].filter(o=>!o.disabled&&!o.closest('optgroup[disabled]')&&o.textContent===value);
@@ -17,7 +26,7 @@
  }
  // Rebind only a unique logical field. Never guess between duplicate fields or resized tables.
  function live(entry,readback=false){
-  const candidates=fields(readback).filter(f=>{
+  const candidates=(entry.cell?cellFields(readback):scalarFields(readback)).filter(f=>{
    const singlePicker=kind=>['pyrus-choice','pyrus-catalog','pyrus-person'].includes(kind);
    if(f.kind!==entry.kind&&!(readback&&singlePicker(f.kind)&&singlePicker(entry.kind)))return false;
    if(!entry.cell)return !f.cell&&(f.key===entry.key||(readback&&entry.fieldId&&f.fieldId===entry.fieldId));

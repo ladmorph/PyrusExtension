@@ -513,3 +513,33 @@ test('closed-task person view captures only name and transfers to empty person p
  const result=await target.pyrusTransfer.apply(fields,[fields[0].key],true);
  assert.equal(result[0].status,'dispatched');assert.equal(target.document.querySelector('input').value,'Иван Тестовый');source.close();target.close();
 });
+
+test('plain text fields skip long mutation waits when confirmed immediately while still discovering conditional fields',async()=>{
+ const row=(name,val='',hidden=false)=>`<div class="formFieldBaseWrapper"${hidden?' style="display:none"':''}><div class="formFieldBaseWrapper__titleWrapper"><span class="formFieldTitle__textValue">${name}</span></div><input type="text" value="${val}"></div>`;
+ const sourceHtml=Array.from({length:8},(_,i)=>row('Поле '+(i+1),'Значение '+(i+1))).join('')+row('Зависимое','Появилось');
+ const targetHtml=Array.from({length:8},(_,i)=>row('Поле '+(i+1),'')).join('')+row('Зависимое','',true);
+ const source=page(sourceHtml),target=page(targetHtml);
+ target.document.querySelectorAll('input')[7].addEventListener('change',()=>{
+  setTimeout(()=>{target.document.querySelectorAll('.formFieldBaseWrapper')[8].style.display='';},30);
+ });
+ const fields=source.pyrusTransfer.capture();
+ const started=Date.now();
+ const results=await target.pyrusTransfer.apply(fields,fields.map(f=>f.key),true);
+ const elapsed=Date.now()-started;
+ assert.equal(results.length,9);assert.ok(results.every(r=>r.status==='dispatched'));
+ assert.equal(target.document.querySelectorAll('input')[8].value,'Появилось');
+ // Without fast leaf verification, 9 fields x 300ms would exceed 2700ms.
+ assert.ok(elapsed<1500,'expected fast leaf fill, took '+elapsed+'ms');
+ source.close();target.close();
+});
+
+test('table cell values ending with an asterisk are preserved while required header asterisks are stripped',async()=>{
+ const html='<div class="viewTableFieldNew"><div class="viewTableFieldNew__title"><span class="formFieldTitle__textValue">Позиции *</span></div><div class="headerHolder"><table><thead><tr><th class="headerCell">Товар *</th></tr></thead></table></div><table><tbody><tr class="viewTableRow"><td class="viewTableCell"><div class="cellString__content" contenteditable="true">Итого *</div></td></tr></tbody></table></div>';
+ const source=page(html),target=page(html.replace('Итого *',''));
+ const fields=await source.pyrusTransfer.captureTables();
+ assert.deepEqual(JSON.parse(JSON.stringify(fields[0].value)),{columns:['Товар'],rows:[['Итого *']]});
+ const results=await target.pyrusTransfer.apply(fields,[fields[0].key],true);
+ assert.equal(results[0].status,'dispatched');
+ assert.equal(target.document.querySelector('.cellString__content').textContent,'Итого *');
+ source.close();target.close();
+});

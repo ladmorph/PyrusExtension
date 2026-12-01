@@ -32,19 +32,19 @@
       const paths=fields.flatMap(f=>f.groups || []);
       // Old snapshots may lack field paths. Their source sections are hints, never
       // permission to expand the entire draft when no matching title is found.
-      const allowed=[...new Set([...paths,...(paths.length?[]:options.groupTitles || [])].map(normalize).filter(Boolean))];
+      const allowedSet=new Set([...paths,...(paths.length?[]:options.groupTitles || [])].map(normalize).filter(Boolean));
+      const fieldLabels=new Set(fields.map(f=>normalize(f.label)).filter(Boolean));
       const selective=options.groupTitles!==undefined || options.fields!==undefined;
       function needed(el){
         if(!selective)return true;
-        if(allowed.includes(titleText(el)))return true;
+        if(allowedSet.has(titleText(el)))return true;
         const scope=el.closest('.viewTableFieldNew') || el.closest('.formFieldGroup,details') || el.closest('.formFieldBaseWrapper,.formField');
         if(!scope)return false;
         // A hidden child may already exist in the DOM. Open its ancestors without
         // opening unrelated siblings, even if the source had no group metadata.
         return [...scope.querySelectorAll('.formFieldGroupTitle,.formFieldBaseWrapper__titleWrapper')].some(title=>{
-          if(title.matches('.formFieldGroupTitle'))return title!==el && title.closest('.formFieldGroup,.formFieldBaseWrapper,.formField')!==scope && allowed.includes(titleText(title));
-          const label=titleText(title);
-          return fields.some(f=>normalize(f.label)===label);
+          if(title.matches('.formFieldGroupTitle'))return title!==el && title.closest('.formFieldGroup,.formFieldBaseWrapper,.formField')!==scope && allowedSet.has(titleText(title));
+          return fieldLabels.has(titleText(title));
         });
       }
       const relevant=()=>candidates().filter(needed);
