@@ -179,7 +179,7 @@
       const searchQueries=[...new Set([String(value),String(value).split(/[,;:|/(\[]/)[0].trim(),String(value).trim().split(/\s+/).slice(0,2).join(' '),String(value).trim().split(/\s+/)[0]].filter(Boolean))];
       for(let attempt=0;attempt<(field.kind==='pyrus-catalog'?40:20);attempt++) {
         if(field.kind==='pyrus-catalog' && attempt>0 && attempt%10===0 && searchQueries[attempt/10])writeNative(el,searchQueries[attempt/10]);
-        await delay(attempt<2?40:attempt<5?80:150);
+        await delay(field.kind==='pyrus-catalog'?150:attempt<2?40:attempt<5?80:150);
         if(tableChoice)refresh();
         const ids=[...(el.getAttribute('aria-owns')||'').split(/\s+/),...(el.getAttribute('aria-controls')||'').split(/\s+/)].filter(Boolean);
         let panels=ids.map(id=>document.getElementById(id)).filter(p=>p&&visible(p));
@@ -201,7 +201,7 @@
         if(options.length>1)throw new Error('choice-ambiguous');
         if(options.length===1){
           activateOption(options[0],value,field.kind==='pyrus-catalog');
-          if(field.kind==='pyrus-catalog'||field.kind==='pyrus-multi-choice'){await delay(150);}
+          if(field.kind==='pyrus-catalog'||field.kind==='pyrus-multi-choice'){await delay(200);}
           else{for(const step of [40,80,80]){await delay(step);if(tableChoice)refresh();if(valueText(el.value)===valueText(value))break;}}
           closePicker();return;
         }

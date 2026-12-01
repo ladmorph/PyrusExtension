@@ -93,7 +93,13 @@
         let el=cell.querySelector('.cellString__content[contenteditable="true"],input:not(.cellField__focusTarget):not([type="hidden"]),textarea,select');
         if(!el){cell.click();await pause(100);el=cell.querySelector('[contenteditable="true"],input:not(.cellField__focusTarget):not([type="hidden"]),textarea,select');}
         if(!el||el.disabled||el.readOnly)throw Error('table-editor-unsupported');
-        const kind=el.matches('.cellString__content[contenteditable="true"]')?'pyrus-text':el.matches('.cellRadioButton__input,[role="combobox"]')?'pyrus-choice':el.type==='checkbox'?'checkbox':el.tagName==='SELECT'?'select':el.closest('.cellString__main')&&!el.hasAttribute('aria-autocomplete')?'text':null;
+        const kind=el.matches('.cellString__content[contenteditable="true"]')?'pyrus-text'
+          :el.matches('.cellRadioButton__input,[role="combobox"]')?'pyrus-choice'
+          :el.type==='checkbox'?'checkbox'
+          :el.tagName==='SELECT'?'select'
+          :el.tagName==='TEXTAREA'&&!el.hasAttribute('aria-autocomplete')?'textarea'
+          :(el.closest('.cellString__main,.cellNumber,.cellMoney,.cellDate,.cellTime,.cellText')||el.matches('.formFieldDateInput__input,[type="number"],[type="date"],[type="time"],[type="datetime-local"],[inputmode="decimal"],[inputmode="numeric"]'))&&!el.hasAttribute('aria-autocomplete')&&!el.closest('[role="combobox"],.formFieldCatalog__content,.formFieldCatalog__mainContent,.formFieldPerson')?'text'
+          :null;
         if(!kind)throw Error('table-editor-unsupported');
         if(el.closest('.horizontalMultiInput')||el.matches('[type="file"],[type="password"]'))throw Error('table-editor-unsupported');
         const resolve=()=>cells(rowAt(root,r)||{children:[]})[map[c]]?.querySelector('.cellRadioButton__input');

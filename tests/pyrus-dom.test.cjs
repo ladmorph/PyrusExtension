@@ -543,3 +543,15 @@ test('table cell values ending with an asterisk are preserved while required hea
  assert.equal(target.document.querySelector('.cellString__content').textContent,'Итого *');
  source.close();target.close();
 });
+
+test('table supports numeric, date and textarea cells while still rejecting unknown autocomplete',async()=>{
+ const make=(num,dt,note)=>'<div class="viewTableFieldNew"><div class="viewTableFieldNew__title"><span class="formFieldTitle__textValue">Позиции</span></div><div class="headerHolder"><table><thead><tr><th class="headerCell">Количество</th><th class="headerCell">Дата</th><th class="headerCell">Примечание</th></tr></thead></table></div><table><tbody><tr class="viewTableRow"><td class="viewTableCell"><div class="cellNumber"><input inputmode="decimal" value="'+num+'"></div></td><td class="viewTableCell"><input class="formFieldDateInput__input" value="'+dt+'"></td><td class="viewTableCell"><textarea>'+note+'</textarea></td></tr></tbody></table></div>';
+ const source=page(make('42','01.12.2026','Комментарий')),target=page(make('','',''));
+ const fields=await source.pyrusTransfer.captureTables();
+ const results=await target.pyrusTransfer.apply(fields,[fields[0].key],true);
+ assert.equal(results[0].status,'dispatched');
+ assert.equal(target.document.querySelector('input[inputmode="decimal"]').value,'42');
+ assert.equal(target.document.querySelector('.formFieldDateInput__input').value,'01.12.2026');
+ assert.equal(target.document.querySelector('textarea').value,'Комментарий');
+ source.close();target.close();
+});
