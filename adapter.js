@@ -167,6 +167,7 @@
     };
     if(field.kind!=='pyrus-multi-choice' && valueText(previous)===valueText(value))return;
     const existingPopups=new Set([...document.querySelectorAll(popupSelector)].filter(visible));
+    let stepPopups=new Set(existingPopups);
     const refresh=()=>{const current=field.resolve?.();if(current&&current!==el)el=current;};
     if(tableChoice||tableCatalog){
       el=await openTableChoice(field);
@@ -191,8 +192,9 @@
         if(!panels.length){
           let popups=[...document.querySelectorAll(popupSelector)].filter(visible);
           if(popups.length>1){
-            const opened=popups.filter(p=>!existingPopups.has(p));
+            const opened=popups.filter(p=>!stepPopups.has(p));
             if(opened.length===1)popups=opened;
+            else if(tableCatalog && pathStep>0)popups=[opened.length?opened[opened.length-1]:popups[popups.length-1]];
           }
           if(popups.length>1)throw new Error('choice-popup-ambiguous');
           if(popups.length===1 && (document.activeElement===el || el.getAttribute('aria-expanded')==='true' || (tableChoice||tableCatalog)&&!existingPopups.has(popups[0])))panels=popups;
@@ -203,7 +205,10 @@
         // A row can contain a role=option; count its clickable item only once.
         candidates=candidates.filter(o=>!candidates.some(other=>other!==o && o.contains(other)));
         const targetValue=tableCatalog&&pathParts.length>1&&pathStep===pathParts.length-1?pathParts[pathStep]:value;
-        const options=candidates.filter(o=>!o.disabled && (tableChoice?valueText((o.querySelector('.dropdownList__itemTextContent')||o.querySelector('.dropdownList__itemText')||o).textContent)===valueText(value):matchOption(o,value,field.kind==='pyrus-catalog')||(targetValue!==value&&matchOption(o,targetValue,true))));
+        let options=candidates.filter(o=>!o.disabled && (tableChoice?valueText((o.querySelector('.dropdownList__itemTextContent')||o.querySelector('.dropdownList__itemText')||o).textContent)===valueText(value):matchOption(o,value,field.kind==='pyrus-catalog')||(targetValue!==value&&matchOption(o,targetValue,true))));
+        if(!options.length && tableCatalog && leafPart && attempt>=10){
+          options=candidates.filter(o=>!o.disabled && matchOption(o,leafPart,true));
+        }
         if(options.length>1)throw new Error('choice-ambiguous');
         if(options.length===1){
           activateOption(options[0],targetValue,field.kind==='pyrus-catalog');
@@ -214,6 +219,7 @@
         if(tableCatalog && pathParts.length>1 && pathStep<pathParts.length-1){
           const parentOptions=candidates.filter(o=>!o.disabled && matchOption(o,pathParts[pathStep],true));
           if(parentOptions.length===1){
+            stepPopups=new Set([...document.querySelectorAll(popupSelector)].filter(visible));
             activateOption(parentOptions[0],pathParts[pathStep],true);
             pathStep++;
             await delay(100);

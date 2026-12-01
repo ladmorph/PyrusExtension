@@ -39,8 +39,8 @@
     let previous='',stable=0,value;
     // Scrolling starts asynchronous rendering. A single fixed delay can capture
     // an empty source or mistake an unloaded target for an unsupported table.
-    for(let attempt=0;attempt<22;attempt++){
-      await pause(attempt<4?50:100);
+    for(let attempt=0;attempt<20;attempt++){
+      await pause(100);
       value=data(root);
       const renderedRows=rows(root).length,signature=JSON.stringify([value,renderedRows]);
       stable=signature===previous?stable+1:0;previous=signature;
@@ -99,7 +99,7 @@
           :el.type==='checkbox'?'checkbox'
           :el.tagName==='SELECT'?'select'
           :el.tagName==='TEXTAREA'&&!el.hasAttribute('aria-autocomplete')?'textarea'
-          :(el.closest('.cellString__main,.cellNumber,.cellMoney,.cellDate,.cellTime,.cellText')||el.matches('.formFieldDateInput__input,[type="number"],[type="date"],[type="time"],[type="datetime-local"],[inputmode="decimal"],[inputmode="numeric"]'))&&!el.hasAttribute('aria-autocomplete')&&!el.closest('[role="combobox"],.formFieldCatalog__content,.formFieldCatalog__mainContent,.formFieldPerson')?'text'
+          :(el.closest('.cellString__main,.cellString,.cellNumber,.cellMoney,.cellDate,.cellTime,.cellText')||el.matches('.formFieldDateInput__input,[type="number"],[type="date"],[type="time"],[type="datetime-local"],[inputmode="decimal"],[inputmode="numeric"]'))&&!el.hasAttribute('aria-autocomplete')&&!el.closest('[role="combobox"],.formFieldCatalog__content,.formFieldCatalog__mainContent,.formFieldPerson')?'text'
           :null;
         if(!kind)throw Error('table-editor-unsupported');
         if(el.closest('.horizontalMultiInput')||el.matches('[type="file"],[type="password"]'))throw Error('table-editor-unsupported');

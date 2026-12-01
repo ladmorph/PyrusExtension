@@ -590,4 +590,24 @@ test('table cellCatalog selects flat multi-column rows and two-level hierarchica
  const hierRes=await hierTarget.pyrusTransfer.apply(hierFields,[hierFields[0].key],true);
  assert.equal(hierRes[0].status,'dispatched');assert.equal(hierInput.value,'внутренняя / eas.startups.su');
  hierSrc.close();hierTarget.close();
+
+ // 3. Two-level hierarchical catalog where Level 2 opens as a second simultaneous .cellCatalog__popuper
+ const dualSrc=page(makeTable('внутренняя / eas.startups.su')),dualTarget=page(makeTable(''));
+ const dualInput=dualTarget.document.querySelector('.cellCatalog__input');
+ dualInput.addEventListener('pointerdown',()=>{
+  if(dualTarget.document.querySelector('.cellCatalog__popuper'))return;
+  const popup1=dualTarget.document.createElement('div');popup1.className='cellCatalog__popuper';
+  popup1.innerHTML='<div class="dropdownList__wrapper"><div class="dropdownList__item">внутренняя</div><div class="dropdownList__item">внешняя</div></div>';
+  popup1.querySelectorAll('.dropdownList__item')[0].addEventListener('click',()=>{
+   const popup2=dualTarget.document.createElement('div');popup2.className='cellCatalog__popuper';
+   popup2.innerHTML='<div class="dropdownList__wrapper"><div class="dropdownList__item">eas.startups.su</div><div class="dropdownList__item">other.startups.su</div></div>';
+   popup2.querySelectorAll('.dropdownList__item')[0].addEventListener('click',()=>{dualInput.value='внутренняя / eas.startups.su';popup1.remove();popup2.remove();});
+   dualTarget.document.body.append(popup2);
+  });
+  dualTarget.document.body.append(popup1);
+ });
+ const dualFields=await dualSrc.pyrusTransfer.captureTables();
+ const dualRes=await dualTarget.pyrusTransfer.apply(dualFields,[dualFields[0].key],true);
+ assert.equal(dualRes[0].status,'dispatched');assert.equal(dualInput.value,'внутренняя / eas.startups.su');
+ dualSrc.close();dualTarget.close();
 });
